@@ -1,4 +1,47 @@
-const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+
+// --- CONTRATOS DE LEITURA (READ MODELS) ---
+
+export interface HistoricoAuditoriaReadModel {
+  id: string;
+  estadoAnterior: string;
+  novoEstado: string;
+  autorNome: string;
+  justificativa: string;
+  dataHoraFormatada: string;
+}
+
+export interface SolicitacaoFeriasReadModel {
+  id: string;
+  funcionarioId: string;
+  funcionarioNome: string;
+  funcionarioCargo: string;
+  funcionarioSetor: string;
+  saldoAtualDias: number;
+  dataInicio: string;
+  dataFimEstimada: string;
+  diasSolicitados: number;
+  abonoPecuniario: boolean;
+  status: string;
+  motivoRecusa: string | null;
+  podeAprovar: boolean;
+  podeRecusar: boolean;
+  podeCancelar: boolean;
+  historicos: HistoricoAuditoriaReadModel[];
+}
+
+// --- CONTRATOS DE ESCRITA (COMMANDS) ---
+
+export interface CommandResult {
+  id: string;
+}
+
+export interface SolicitarFeriasPayload {
+  funcionarioId: string;
+  dataInicio: string;
+  diasSolicitados: number;
+  abonoPecuniario?: boolean;
+}
 
 export async function getFuncionarios() {
   try {
@@ -6,7 +49,7 @@ export async function getFuncionarios() {
     if (!res.ok) return [];
     return await res.json();
   } catch (error) {
-    console.error("Erro na requisição getFuncionarios:", error);
+    console.error('Erro na requisição getFuncionarios:', error);
     return [];
   }
 }
@@ -36,7 +79,7 @@ export async function atualizarFuncionario(
     email: string;
     cargo: string;
     dataAdmissao: string;
-  }
+  },
 ) {
   const res = await fetch(`${API_URL}/funcionarios/${id}`, {
     method: 'PUT',
@@ -58,23 +101,39 @@ export async function desativarFuncionario(id: string) {
   return res.json();
 }
 
-export async function getSolicitacoesFerias() {
+// --- QUERIES DE FÉRIAS ---
+
+export async function getSolicitacoesFerias(): Promise<
+  SolicitacaoFeriasReadModel[]
+> {
   try {
     const res = await fetch(`${API_URL}/ferias`, { cache: 'no-store' });
     if (!res.ok) return [];
     return await res.json();
   } catch (error) {
-    console.error("Erro na requisição getSolicitacoesFerias:", error);
+    console.error('Erro na requisição getSolicitacoesFerias:', error);
     return [];
   }
 }
 
-export async function solicitarFerias(data: {
-  funcionarioId: string;
-  dataInicio: string;
-  diasSolicitados: number;
-  abonoPecuniario?: boolean;
-}) {
+export async function getSolicitacaoFeriasById(
+  id: string,
+): Promise<SolicitacaoFeriasReadModel | null> {
+  try {
+    const res = await fetch(`${API_URL}/ferias/${id}`, { cache: 'no-store' });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch (error) {
+    console.error('Erro na requisição getSolicitacaoFeriasById:', error);
+    return null;
+  }
+}
+
+// --- COMMANDS DE FÉRIAS ---
+
+export async function solicitarFerias(
+  data: SolicitarFeriasPayload,
+): Promise<CommandResult> {
   const res = await fetch(`${API_URL}/ferias`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -87,8 +146,10 @@ export async function solicitarFerias(data: {
   return res.json();
 }
 
-// 1. Aprovar férias (suporta justificativa e autor para Audit Log)
-export async function aprovarFerias(id: string, body?: { justificativa?: string; autorId?: string }) {
+export async function aprovarFerias(
+  id: string,
+  body?: { justificativa?: string; autorId?: string },
+): Promise<CommandResult> {
   const res = await fetch(`${API_URL}/ferias/${id}/aprovar`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
@@ -101,8 +162,10 @@ export async function aprovarFerias(id: string, body?: { justificativa?: string;
   return res.json();
 }
 
-// 2. Rejeitar / Recusar férias
-export async function rejeitarFerias(id: string, body?: { motivoRecusa?: string; autorId?: string }) {
+export async function rejeitarFerias(
+  id: string,
+  body?: { motivoRecusa?: string; autorId?: string },
+): Promise<CommandResult> {
   const res = await fetch(`${API_URL}/ferias/${id}/rejeitar`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
@@ -115,8 +178,10 @@ export async function rejeitarFerias(id: string, body?: { motivoRecusa?: string;
   return res.json();
 }
 
-// 3. Cancelar férias (restaura saldo se já aprovadas)
-export async function cancelarFerias(id: string, body?: { justificativa?: string; autorId?: string }) {
+export async function cancelarFerias(
+  id: string,
+  body?: { justificativa?: string; autorId?: string },
+): Promise<CommandResult> {
   const res = await fetch(`${API_URL}/ferias/${id}/cancelar`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },

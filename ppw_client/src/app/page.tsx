@@ -1,16 +1,17 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { 
-  getFuncionarios, 
-  criarFuncionario, 
-  atualizarFuncionario, 
-  desativarFuncionario, 
-  getSolicitacoesFerias, 
-  aprovarFerias, 
+import {
+  getFuncionarios,
+  criarFuncionario,
+  atualizarFuncionario,
+  desativarFuncionario,
+  getSolicitacoesFerias,
+  aprovarFerias,
   rejeitarFerias,
   cancelarFerias,
-  solicitarFerias 
+  solicitarFerias,
+  SolicitacaoFeriasReadModel,
 } from '@/lib/api';
 
 interface Funcionario {
@@ -24,32 +25,13 @@ interface Funcionario {
   status?: string;
 }
 
-interface Historico {
-  id: string;
-  estadoAnterior: string;
-  novoEstado: string;
-  timestamp: string;
-  justificativa?: string;
-  autor?: { nome: string };
-}
-
-interface Solicitacao {
-  id: string;
-  dataInicio: string;
-  diasSolicitados: number;
-  status: string;
-  motivoRecusa?: string;
-  funcionario?: { nome: string; setor?: string };
-  historicos?: Historico[];
-}
-
 export default function Home() {
   const [funcionarios, setFuncionarios] = useState<Funcionario[]>([]);
-  const [solicitacoes, setSolicitacoes] = useState<Solicitacao[]>([]);
+  const [solicitacoes, setSolicitacoes] = useState<SolicitacaoFeriasReadModel[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Modal de Histórico (Audit Log)
-  const [solicitacaoModal, setSolicitacaoModal] = useState<Solicitacao | null>(null);
+  const [solicitacaoModal, setSolicitacaoModal] = useState<SolicitacaoFeriasReadModel | null>(null);
 
   // Form Funcionário
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -68,7 +50,7 @@ export default function Home() {
       setLoading(true);
       const [dadosFunc, dadosFerias] = await Promise.all([
         getFuncionarios(),
-        getSolicitacoesFerias().catch(() => [])
+        getSolicitacoesFerias().catch(() => []),
       ]);
       setFuncionarios(dadosFunc);
       setSolicitacoes(dadosFerias);
@@ -124,6 +106,7 @@ export default function Home() {
     }
   };
 
+  // Dispara SolicitarFeriasCommand (retorna { id }) e recarrega a Query
   const handleSolicitarFerias = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!funcionarioId) return alert('Selecione um funcionário!');
@@ -141,7 +124,7 @@ export default function Home() {
     }
   };
 
-  // Transições da Máquina de Estados
+  // Dispara Commands da Máquina de Estados e recarrega o Read Model
   const handleAprovar = async (id: string) => {
     try {
       await aprovarFerias(id, { justificativa: 'Aprovado via painel de RH.' });
@@ -178,11 +161,11 @@ export default function Home() {
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
           <div>
             <h1 className="text-xl font-bold tracking-tight text-white">Sistema de Gestão de Férias</h1>
-            <p className="text-xs text-slate-400">Plataforma corporativa de RH</p>
+            <p className="text-xs text-slate-400">Plataforma corporativa de RH (Arquitetura CQRS)</p>
           </div>
           <div className="flex items-center gap-2">
             <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" />
-            <span className="text-xs font-medium text-slate-400">API Conectada (8000)</span>
+            <span className="text-xs font-medium text-slate-400">API Conectada (3001)</span>
           </div>
         </div>
       </header>
@@ -251,7 +234,9 @@ export default function Home() {
           <section className="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
             <div className="p-5 border-b border-slate-800 flex justify-between items-center">
               <h2 className="text-base font-semibold text-white">Quadro de Funcionários</h2>
-              <span className="text-xs bg-slate-800 text-slate-400 px-2.5 py-1 rounded-full">{funcionarios.length} cadastrados</span>
+              <span className="text-xs bg-slate-800 text-slate-400 px-2.5 py-1 rounded-full">
+                {funcionarios.length} cadastrados
+              </span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -265,9 +250,17 @@ export default function Home() {
                 </thead>
                 <tbody className="divide-y divide-slate-800/60">
                   {loading ? (
-                    <tr><td colSpan={4} className="p-6 text-center text-slate-500">Carregando dados...</td></tr>
+                    <tr>
+                      <td colSpan={4} className="p-6 text-center text-slate-500">
+                        Carregando dados...
+                      </td>
+                    </tr>
                   ) : funcionarios.length === 0 ? (
-                    <tr><td colSpan={4} className="p-6 text-center text-slate-500">Nenhum funcionário cadastrado.</td></tr>
+                    <tr>
+                      <td colSpan={4} className="p-6 text-center text-slate-500">
+                        Nenhum funcionário cadastrado.
+                      </td>
+                    </tr>
                   ) : (
                     funcionarios.map((f) => (
                       <tr key={f.id} className="hover:bg-slate-800/40 transition">
@@ -303,10 +296,12 @@ export default function Home() {
             </div>
           </section>
 
-          {/* Solicitar Férias & Lista de Pedidos */}
+          {/* Solicitar Férias & Lista de Pedidos (Read Model) */}
           <div className="space-y-6">
             <section className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-3">
-              <h2 className="text-base font-semibold text-white border-b border-slate-800 pb-2">Solicitar Férias</h2>
+              <h2 className="text-base font-semibold text-white border-b border-slate-800 pb-2">
+                Solicitar Férias
+              </h2>
               <form onSubmit={handleSolicitarFerias} className="space-y-3">
                 <select
                   value={funcionarioId}
@@ -347,50 +342,70 @@ export default function Home() {
               </form>
             </section>
 
-            {/* Card de Solicitações Recentes */}
+            {/* Card de Solicitações Recentes consumindo SolicitacaoFeriasReadModel */}
             <section className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
-              <h2 className="text-base font-semibold text-white border-b border-slate-800 pb-3">Solicitações Recentes</h2>
+              <h2 className="text-base font-semibold text-white border-b border-slate-800 pb-3">
+                Solicitações Recentes
+              </h2>
               <div className="space-y-3 max-h-[400px] overflow-y-auto pr-1">
                 {solicitacoes.length === 0 ? (
-                  <p className="text-xs text-slate-500 text-center py-4">Nenhuma solicitação cadastrada.</p>
+                  <p className="text-xs text-slate-500 text-center py-4">
+                    Nenhuma solicitação cadastrada.
+                  </p>
                 ) : (
                   solicitacoes.map((s) => (
-                    <div key={s.id} className="p-3.5 bg-slate-950 border border-slate-800 rounded-xl space-y-3">
+                    <div
+                      key={s.id}
+                      className="p-3.5 bg-slate-950 border border-slate-800 rounded-xl space-y-3"
+                    >
                       <div className="flex justify-between items-start">
                         <div>
-                          <p className="text-xs font-semibold text-slate-200">{s.funcionario?.nome || 'Colaborador'}</p>
-                          <p className="text-[11px] text-slate-400">{s.diasSolicitados} dias solicitados</p>
+                          <p className="text-xs font-semibold text-slate-200">
+                            {s.funcionarioNome}
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            {s.diasSolicitados} dias solicitados • Setor: {s.funcionarioSetor}
+                          </p>
                         </div>
-                        <span className={`text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded ${
-                          s.status === 'APROVADO' ? 'bg-emerald-950 text-emerald-400 border border-emerald-800/50' :
-                          s.status === 'RECUSADO' ? 'bg-red-950 text-red-400 border border-red-800/50' :
-                          s.status === 'CANCELADO' ? 'bg-slate-800 text-slate-400 border border-slate-700' :
-                          'bg-amber-950 text-amber-400 border border-amber-800/50'
-                        }`}>
+                        <span
+                          className={`text-[10px] uppercase tracking-wider font-semibold px-2 py-0.5 rounded ${
+                            s.status === 'APROVADO'
+                              ? 'bg-emerald-950 text-emerald-400 border border-emerald-800/50'
+                              : s.status === 'RECUSADO'
+                                ? 'bg-red-950 text-red-400 border border-red-800/50'
+                                : s.status === 'CANCELADO'
+                                  ? 'bg-slate-800 text-slate-400 border border-slate-700'
+                                  : 'bg-amber-950 text-amber-400 border border-amber-800/50'
+                          }`}
+                        >
                           {s.status}
                         </span>
                       </div>
 
-                      {/* Botões da Máquina de Estados */}
+                      {/* Botões orientados pelas flags de projeção do Read Model */}
                       <div className="flex flex-wrap gap-1.5 pt-1 border-t border-slate-800/80">
-                        {(s.status === 'SOLICITADO' || s.status === 'EM_ANALISE' || s.status === 'PENDENTE') && (
+                        {(s.podeAprovar || s.podeRecusar) && (
                           <>
-                            <button
-                              onClick={() => handleAprovar(s.id)}
-                              className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-medium py-1 rounded transition"
-                            >
-                              Aprovar
-                            </button>
-                            <button
-                              onClick={() => handleRejeitar(s.id)}
-                              className="flex-1 bg-red-600 hover:bg-red-500 text-white text-[11px] font-medium py-1 rounded transition"
-                            >
-                              Recusar
-                            </button>
+                            {s.podeAprovar && (
+                              <button
+                                onClick={() => handleAprovar(s.id)}
+                                className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-medium py-1 rounded transition"
+                              >
+                                Aprovar
+                              </button>
+                            )}
+                            {s.podeRecusar && (
+                              <button
+                                onClick={() => handleRejeitar(s.id)}
+                                className="flex-1 bg-red-600 hover:bg-red-500 text-white text-[11px] font-medium py-1 rounded transition"
+                              >
+                                Recusar
+                              </button>
+                            )}
                           </>
                         )}
 
-                        {s.status === 'APROVADO' && (
+                        {s.podeCancelar && (
                           <button
                             onClick={() => handleCancelar(s.id)}
                             className="w-full bg-orange-600 hover:bg-orange-500 text-white text-[11px] font-medium py-1 rounded transition"
@@ -420,9 +435,7 @@ export default function Home() {
         <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 z-50">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl">
             <div className="flex justify-between items-center border-b border-slate-800 pb-3">
-              <h3 className="text-base font-bold text-white">
-                Histórico de Auditoria
-              </h3>
+              <h3 className="text-base font-bold text-white">Histórico de Auditoria</h3>
               <button
                 onClick={() => setSolicitacaoModal(null)}
                 className="text-slate-400 hover:text-white text-sm font-bold px-2"
@@ -432,24 +445,49 @@ export default function Home() {
             </div>
 
             <div className="text-xs text-slate-400 space-y-1">
-              <p><strong className="text-slate-200">Colaborador:</strong> {solicitacaoModal.funcionario?.nome}</p>
-              <p><strong className="text-slate-200">Dias:</strong> {solicitacaoModal.diasSolicitados}</p>
-              <p><strong className="text-slate-200">Status Atual:</strong> {solicitacaoModal.status}</p>
+              <p>
+                <strong className="text-slate-200">Colaborador:</strong>{' '}
+                {solicitacaoModal.funcionarioNome} ({solicitacaoModal.funcionarioCargo})
+              </p>
+              <p>
+                <strong className="text-slate-200">Dias:</strong>{' '}
+                {solicitacaoModal.diasSolicitados}
+              </p>
+              <p>
+                <strong className="text-slate-200">Status Atual:</strong>{' '}
+                {solicitacaoModal.status}
+              </p>
             </div>
 
             <div className="space-y-3 max-h-60 overflow-y-auto pr-1">
-              <h4 className="text-xs font-semibold text-slate-300 uppercase tracking-wider">Transições Registradas:</h4>
+              <h4 className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
+                Transições Registradas:
+              </h4>
               {!solicitacaoModal.historicos || solicitacaoModal.historicos.length === 0 ? (
-                <p className="text-xs text-slate-500 italic">Nenhum histórico registrado até o momento.</p>
+                <p className="text-xs text-slate-500 italic">
+                  Nenhum histórico registrado até o momento.
+                </p>
               ) : (
                 solicitacaoModal.historicos.map((h) => (
-                  <div key={h.id} className="p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-1 text-xs">
+                  <div
+                    key={h.id}
+                    className="p-3 bg-slate-950 border border-slate-800 rounded-xl space-y-1 text-xs"
+                  >
                     <div className="flex justify-between text-slate-300 font-medium">
-                      <span>{h.estadoAnterior} → <strong className="text-emerald-400">{h.novoEstado}</strong></span>
-                      <span className="text-[10px] text-slate-500">{new Date(h.timestamp).toLocaleString('pt-BR')}</span>
+                      <span>
+                        {h.estadoAnterior} →{' '}
+                        <strong className="text-emerald-400">{h.novoEstado}</strong>
+                      </span>
+                      <span className="text-[10px] text-slate-500">
+                        {new Date(h.dataHoraFormatada).toLocaleString('pt-BR')}
+                      </span>
                     </div>
-                    {h.autor && <p className="text-[11px] text-slate-400">Por: {h.autor.nome}</p>}
-                    {h.justificativa && <p className="text-[11px] text-slate-400 italic">"{h.justificativa}"</p>}
+                    <p className="text-[11px] text-slate-400">Por: {h.autorNome}</p>
+                    {h.justificativa && (
+                      <p className="text-[11px] text-slate-400 italic">
+                        "{h.justificativa}"
+                      </p>
+                    )}
                   </div>
                 ))
               )}
